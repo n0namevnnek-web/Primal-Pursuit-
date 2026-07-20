@@ -1,0 +1,405 @@
+--[[
+    ================================================================
+    [ SCRIPT INFORMATION ]
+    Project: Custom Script
+    Author: OYB
+    YouTube: https://www.youtube.com/channel/UCAlXXV1Hbvf7WbfXARuVtiQ
+    
+    [ TERMS AND CONDITIONS ]
+    - You ARE allowed to use and modify this script for your own games.
+    - You ARE NOT allowed to re-upload, redistribute, or claim 
+      ownership of this script.
+    - Removing or altering these credits is strictly prohibited.
+    
+    Copyright (c) 2026 OYB. All rights reserved.
+    ================================================================
+]]
+
+-- ⚠️ IMPORTANT: Put this code at the VERY TOP of your Main Script (before obfuscating) ⚠️
+
+local ProtectionConfig = {
+    -- 🔴 CRITICAL: This MUST exactly match the 'Secret' value in your Key System's Config!
+    -- If your Key System has: Secret = "Test"
+    -- Then this must also be: SecretKey = "Test"
+    SecretKey = "2107",
+    
+    -- The name of your Hub (shown in the kick message if they try to bypass)
+    HubName = "NNVN "
+}
+
+-- Anti-Bypass Logic: Checks if the Key System successfully set the global variable
+if not _G[ProtectionConfig.SecretKey] then
+    local player = game:GetService("Players").LocalPlayer
+    if player then
+        player:Kick("\n🛡️ Unauthorized Execution 🛡️\n\nPlease use the official Key System to run " .. ProtectionConfig.HubName)
+    end
+    return -- Stops the rest of the script from loading!
+end
+
+-------------------------------------------------------------------------------
+-- 👇 YOUR MAIN SCRIPT CODE STARTS HERE 👇
+-------------------------------------------------------------------------------
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "NNVN Hub",
+    LoadingTitle = "NNVN Hub",
+    LoadingSubtitle = "by N0NAMEVN",
+    Theme = "Default",
+    ToggleUIKeybind = "K",
+	ConfigurationSaving = {
+		Enabled = true,
+		FolderName = nil,
+		FileName = "NNVN_Config"
+	},
+	Discord = {
+		Enabled = true,
+		Invite = "n4DbXTyNPj",
+		RememberJoins = true
+	},
+	KeySystem = false
+})
+
+local Tab = Window:CreateTab("Combat", 4483362458)
+local VisualsTab = Window:CreateTab("Visuals", 4483362458)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local Camera = workspace.CurrentCamera
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local hrp = character:FindFirstChild("HumanoidRootPart")
+
+-- ==========================================
+-- UTILITY FUNCTIONS
+-- ==========================================
+
+-- Hàm reset Camera về bình thường (QUAN TRỌNG: Fix lỗi khi chết)
+local function resetCamera()
+	if Camera.CameraType ~= Enum.CameraType.Custom then
+		Camera.CameraType = Enum.CameraType.Custom
+	end
+end
+
+-- Safe Fly (Chống kick 267) + Vị trí cố định trên trời
+local function safeFlyToDino(dinoRoot)
+    -- QUAN TRỌNG: Lấy vị trí X, Z của Dino, nhưng độ cao Y cố định là 45 (rất cao, an toàn)
+    local flyTarget = Vector3.new(dinoRoot.Position.X, 45, dinoRoot.Position.Z)
+    
+    local currentPos = hrp.Position
+    local distance = (flyTarget - currentPos).Magnitude
+    
+    if distance > 5 then
+        local steps = math.ceil(distance / 4)
+        for i = 1, steps do
+            local newPos = currentPos + ((flyTarget - currentPos) * (i / steps))
+            hrp.CFrame = CFrame.new(newPos)
+            hrp.Velocity = Vector3.new(0, 0, 0)
+            task.wait(0.03)
+        end
+    else
+        hrp.CFrame = CFrame.new(flyTarget)
+        hrp.Velocity = Vector3.new(0, 0, 0)
+    end
+end
+
+-- Hàm bay cho Survivor (Auto Win Dino)
+local function safeFlyToSurvivor(survivorRoot)
+    local flyTarget = survivorRoot.Position + Vector3.new(0, 0, -2)
+    local currentPos = hrp.Position
+    local distance = (flyTarget - currentPos).Magnitude
+    
+    if distance > 5 then
+        local steps = math.ceil(distance / 4)
+        for i = 1, steps do
+            local newPos = currentPos + ((flyTarget - currentPos) * (i / steps))
+            hrp.CFrame = CFrame.new(newPos)
+            hrp.Velocity = Vector3.new(0, 0, 0)
+            task.wait(0.03)
+        end
+    else
+        hrp.CFrame = CFrame.new(flyTarget)
+        hrp.Velocity = Vector3.new(0, 0, 0)
+    end
+end
+
+-- Tìm Dino
+local function getDinosaurTarget()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player then
+            local team = plr.Team
+            if team and team.Name == "Dinosaur" then
+                local char = plr.Character
+                if char and char:FindFirstChild("HumanoidRootPart") and char:FindFirstChild("Humanoid") and char.Humanoid.Health > 0 then
+                    return char
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- Auto Equip Weapon (Sửa lỗi khi đang chết)
+local function smartEquipWeapon()
+	-- Chỉ chạy nếu nhân vật còn sống
+	if not character or not character:FindFirstChild("Humanoid") or character.Humanoid.Health <= 0 then return nil end
+	
+    local backpack = player:FindFirstChild("Backpack")
+    if backpack then
+        for _, tool in ipairs(backpack:GetChildren()) do
+            if tool:IsA("Tool") and tool.Parent ~= character then
+                tool.Parent = character
+                task.wait(0.2)
+                return tool
+            end
+        end
+    end
+    return nil
+end
+
+-- Click Mouse
+local function clickMouse()
+    local vp = Camera.ViewportSize
+    local cx, cy = vp.X / 2, vp.Y / 2
+    VirtualInputManager:SendMouseMoveEvent(cx, cy, game)
+    VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+    task.wait(0.05)
+    VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+end
+
+-- Tẩy Scope
+local function removeVisualEffects()
+    local playerGui = player:FindFirstChild("PlayerGui")
+    if playerGui then
+        local cWepInterface = playerGui:FindFirstChild("CWepInterface")
+        if cWepInterface then
+            local scope = cWepInterface:FindFirstChild("scope")
+            if scope then scope.Visible = false end
+            local weapon = cWepInterface:FindFirstChild("Weapon")
+            if weapon and weapon:FindFirstChild("Crosshair") then
+                weapon.Crosshair.Visible = false
+            end
+        end
+    end
+end
+
+-- Tìm Survivor gần nhất (cho Auto Win Dino)
+local function getNearestSurvivor()
+	local nearestPlayer, nearestDist = nil, math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Team and plr.Team.Name == "Survivor" then
+			local char = plr.Character
+			local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+			local targetHRP = humanoid and humanoid.RootPart
+			if targetHRP and humanoid.Health > 0 then
+				local dist = (targetHRP.Position - hrp.Position).Magnitude
+				if dist < nearestDist then
+					nearestDist = dist
+					nearestPlayer = plr
+				end
+			end
+		end
+	end
+	return nearestPlayer
+end
+
+-- ==========================================
+-- COMBAT TAB
+-- ==========================================
+local killLoop
+Tab:CreateSection("Combat")
+
+Tab:CreateToggle({
+    Name = "Auto Kill Dinosaur (High Fly)",
+    CurrentValue = false,
+    Flag = "AutoKillDino",
+    Callback = function(on)
+        if on then
+            removeVisualEffects()
+            killLoop = RunService.Heartbeat:Connect(function()
+				-- Check xem nhân vật còn sống không. Nếu chết, hủy vòng lặp và reset cam ngay
+				if not character or not character:FindFirstChild("Humanoid") or character.Humanoid.Health <= 0 then
+					resetCamera()
+					return
+				end
+
+                if not (player.Team and player.Team.Name == "Survivor") then return end
+                
+                local dino = getDinosaurTarget()
+                if dino then
+                    local dinoRoot = dino:FindFirstChild("HumanoidRootPart")
+                    if dinoRoot then
+                        local equipped = character:FindFirstChildOfClass("Tool")
+                        if not equipped then
+                            smartEquipWeapon()
+                            return 
+                        end
+                        
+                        -- Bay lên đúng vị trí trên trời (45 units)
+                        safeFlyToDino(dinoRoot)
+                        
+                        -- Quay Camera nhìn xuống
+                        Camera.CameraType = Enum.CameraType.Scriptable
+                        Camera.CFrame = CFrame.new(hrp.Position, dinoRoot.Position)
+                        
+                        -- Bắn
+                        clickMouse()
+                        
+                        task.wait(0.1)
+                    end
+                end
+            end)
+        else
+            resetCamera()
+            if killLoop then killLoop:Disconnect() end
+        end
+    end
+})
+
+local winConnection
+Tab:CreateToggle({
+	Name = "Auto Win as Dinosaur",
+	CurrentValue = false,
+	Flag = "AutoWinDino",
+	Callback = function(state)
+		if state then
+			winConnection = RunService.Heartbeat:Connect(function()
+				-- Check xem nhân vật còn sống không. Nếu chết, reset cam ngay
+				if not character or not character:FindFirstChild("Humanoid") or character.Humanoid.Health <= 0 then
+					resetCamera()
+					return
+				end
+
+				if not (player.Team and player.Team.Name == "Dinosaur") then return end
+				local target = getNearestSurvivor()
+				if target and target.Character then
+					local targetHRP = target.Character:FindFirstChild("HumanoidRootPart")
+					local humanoid = target.Character:FindFirstChildOfClass("Humanoid")
+					if targetHRP and humanoid and humanoid.Health > 0 then
+						safeFlyToSurvivor(targetHRP)
+						hrp.CFrame = CFrame.lookAt(hrp.Position, targetHRP.Position)
+					end
+				end
+			end)
+		else
+			resetCamera()
+			if winConnection then winConnection:Disconnect(); winConnection = nil end
+		end
+	end
+})
+
+-- ==========================================
+-- VISUALS TAB (Highlight - Chống tàng hình)
+-- ==========================================
+VisualsTab:CreateSection("ESP")
+
+local function createHighlight(char, color)
+    local hl = char:FindFirstChild("NNVN_Highlight")
+    if not hl then
+        hl = Instance.new("Highlight")
+        hl.Name = "NNVN_Highlight"
+        hl.Adornee = char
+        hl.FillColor = color
+        hl.OutlineColor = Color3.new(1, 1, 1)
+        hl.FillTransparency = 0.5
+        hl.OutlineTransparency = 0
+        hl.Parent = char
+    end
+    return hl
+end
+
+local dinoLoop
+local survivorLoop
+
+VisualsTab:CreateToggle({
+	Name = "ESP Dinosaur (Red Highlight)",
+	CurrentValue = false,
+	Flag = "DinoESP",
+	Callback = function(state)
+		if state then
+			if dinoLoop then dinoLoop:Disconnect() end
+			dinoLoop = RunService.Heartbeat:Connect(function()
+				for _, plr in ipairs(Players:GetPlayers()) do
+					if plr ~= player then
+						local team = plr.Team
+						if team and team.Name == "Dinosaur" then
+							local char = plr.Character
+							if char and char:FindFirstChild("HumanoidRootPart") and char:FindFirstChild("Humanoid") and char.Humanoid.Health > 0 then
+								local hl = createHighlight(char, Color3.fromRGB(255, 50, 50))
+								hl.Enabled = true
+							end
+						end
+					end
+				end
+			end)
+		else
+			if dinoLoop then dinoLoop:Disconnect(); dinoLoop = nil end
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= player then
+					local char = plr.Character
+					if char then
+						local hl = char:FindFirstChild("NNVN_Highlight")
+						if hl and hl.FillColor == Color3.fromRGB(255, 50, 50) then
+							hl:Destroy()
+						end
+					end
+				end
+			end
+		end
+	end
+})
+
+VisualsTab:CreateToggle({
+	Name = "ESP Survivor (Green Highlight)",
+	CurrentValue = false,
+	Flag = "SurvivorESP",
+	Callback = function(state)
+		if state then
+			if survivorLoop then survivorLoop:Disconnect() end
+			survivorLoop = RunService.Heartbeat:Connect(function()
+				for _, plr in ipairs(Players:GetPlayers()) do
+					if plr ~= player then
+						local team = plr.Team
+						if team and team.Name == "Survivor" then
+							local char = plr.Character
+							if char and char:FindFirstChild("HumanoidRootPart") and char:FindFirstChild("Humanoid") and char.Humanoid.Health > 0 then
+								local hl = createHighlight(char, Color3.fromRGB(50, 255, 50))
+								hl.Enabled = true
+							end
+						end
+					end
+				end
+			end)
+		else
+			if survivorLoop then survivorLoop:Disconnect(); survivorLoop = nil end
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= player then
+					local char = plr.Character
+					if char then
+						local hl = char:FindFirstChild("NNVN_Highlight")
+						if hl and hl.FillColor == Color3.fromRGB(50, 255, 50) then
+							hl:Destroy()
+						end
+					end
+				end
+			end
+		end
+	end
+})
+
+VisualsTab:CreateButton({
+	Name = "Clean Screen (Remove Scope)",
+	Callback = function()
+		removeVisualEffects()
+		Rayfield:Notify({Title = "Cleaned", Content = "Scope overlay removed.", Duration = 3})
+	end
+})
+
+Rayfield:Notify({
+	Title = "NNVN Hub Fixed!",
+	Content = "Camera will now auto-reset if you die. No more stuck view!",
+	Duration = 5
+})
+print(ProtectionConfig.HubName .. " Loaded Successfully!")
